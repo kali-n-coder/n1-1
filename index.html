@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SimTrade</title>
+
+<style>
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  background: #0f172a;
+  color: #e5e7eb;
+}
+header {
+  padding: 16px 20px;
+  background: #020617;
+  font-size: 22px;
+  font-weight: bold;
+}
+.container {
+  padding: 20px;
+}
+.card {
+  background: #020617;
+  padding: 16px;
+  border-radius: 12px;
+  margin-bottom: 20px;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th, td {
+  padding: 10px;
+  text-align: right;
+}
+th:first-child, td:first-child {
+  text-align: left;
+}
+tr {
+  border-bottom: 1px solid #1e293b;
+}
+.up { color: #22c55e; }
+.down { color: #ef4444; }
+button {
+  background: #2563eb;
+  border: none;
+  color: white;
+  padding: 6px 10px;
+  border-radius: 8px;
+}
+input {
+  width: 60px;
+  background: #020617;
+  border: 1px solid #334155;
+  color: white;
+  border-radius: 6px;
+}
+.news { margin-bottom: 20px; }
+.fake { color: #c084fc; }
+</style>
+</head>
+
+<body>
+
+<header>📈 SimTrade</header>
+
+<div class="container">
+
+<div class="card">
+  <div>現金</div>
+  <h2 id="cash"></h2>
+</div>
+
+<div class="news card">
+  <h3>ニュース</h3>
+  <ul id="news"></ul>
+</div>
+
+<table class="card">
+<thead>
+<tr>
+  <th>銘柄</th>
+  <th>価格</th>
+  <th>前日比</th>
+  <th>保有</th>
+  <th>損益</th>
+  <th>取引</th>
+</tr>
+</thead>
+<tbody id="market"></tbody>
+</table>
+
+<button onclick="tick()">⏱ 時間を進める</button>
+
+</div>
+
+<script>
+/* ===== 状態 ===== */
+let cash = load("cash", 1_000_000);
+let stocks = load("stocks", [
+  {id:1,symbol:"AAA",price:1200,last:1200,drift:0.01},
+  {id:2,symbol:"BBB",price:900,last:900,drift:0.005},
+  {id:3,symbol:"CCC",price:1500,last:1500,drift:0.008},
+]);
+let positions = load("positions", {});
+let news = load("news", []);
+
+/* ===== 保存 ===== */
+function save() {
+  localStorage.setItem("cash", cash);
+  localStorage.setItem("stocks", JSON.stringify(stocks));
+  localStorage.setItem("positions", JSON.stringify(positions));
+  localStorage.setItem("news", JSON.stringify(news));
+}
+function load(key, def) {
+  let v = localStorage.getItem(key);
+  return v ? JSON.parse(v) : def;
+}
+
+/* ===== 表示 ===== */
+function render() {
+  document.getElementById("cash").textContent =
+    "¥" + cash.toLocaleString();
+
+  let m = document.getElementById("market");
+  m.innerHTML = "";
+  stocks.forEach(s => {
+    let p = positions[s.id] || {qty:0,avg:0};
+    let pnl = (s.price - p.avg) * p.qty;
+    m.innerHTML += `
+    <tr>
+      <td>${s.symbol}</td>
+      <td>${s.price.toFixed(2)}</td>
+      <td class="${s.price>=s.last?'up':'down'}">
+        ${(s.price-s.last).toFixed(2)}
+      </td>
+      <td>${p.qty}</td>
+      <td class="${pnl>=0?'up':'down'}">
+        ${pnl.toFixed(2)}
+      </td>
+      <td>
+        <input type="number" value="1" id="q${s.id}">
+        <button onclick="trade(${s.id})">売買</button>
+      </td>
+    </tr>`;
+  });
+
+  let n = document.getElementById("news");
+  n.innerHTML = "";
+  news.slice(0,5).forEach(x=>{
+    n.innerHTML += `<li class="${x.fake?'fake':''}">${x.msg}</li>`;
+  });
+}
+
+/* ===== 売買 ===== */
+function trade(id) {
+  let q = Number(document.getElementById("q"+id).value);
+  let s = stocks.find(x=>x.id===id);
+  let p = positions[id] || {qty:0,avg:0};
+
+  let cost = s.price * q;
+  if(q>0 && cash < cost) return;
+
+  let newQty = p.qty + q;
+  if(newQty <= 0) {
+    p.qty = 0;
+    p.avg = 0;
+  } else {
+    p.avg = (p.avg*p.qty + s.price*q) / newQty;
+    p.qty = newQty;
+  }
+
+  cash -= cost;
+  positions[id] = p;
+  save(); render();
+}
+
+/* ===== 時間進行 ===== */
+function tick() {
+  stocks.forEach(s=>{
+    s.last = s.price;
+    s.price *= 1 + (Math.random()-0.5)*0.1 + s.drift;
+
+    if(Math.random()<0.4) {
+      let fake = Math.random()<0.05;
+      let impact = fake ? -0.2 : (Math.random()<0.5?-0.1:0.1);
+      s.price *= 1+impact;
+      news.unshift({
+        msg: fake ? "【噂】不祥事疑惑" : "業績ニュース",
+        fake
+      });
+    }
+    s.price = Math.max(1, s.price);
+  });
+  save(); render();
+}
+
+render();
+</script>
+
+</body>
+</html>
